@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>David Soares — Dev Portfolio</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #7fff6e;
+    --accent2: #6ec8ff;
+    --text: #e8e8f0;
+    --muted: #5a5a7a;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-display);
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--accent); color: #000; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 2px; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; } 50% { opacity: 0; }
+  }
+  @keyframes scan {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100vh); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-12px); }
+  }
+  @keyframes glitch {
+    0%, 100% { clip-path: inset(0 0 100% 0); }
+    10% { clip-path: inset(10% 0 60% 0); transform: translate(-3px); }
+    20% { clip-path: inset(40% 0 30% 0); transform: translate(3px); }
+    30% { clip-path: inset(60% 0 5% 0); transform: translate(-3px); }
+    40% { clip-path: inset(0 0 100% 0); }
+  }
+  .noise {
+    position: fixed; inset: 0; z-index: 999; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.35;
+  }
+  .scanline {
+    position: fixed; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(transparent, rgba(127,255,110,0.06), transparent);
+    z-index: 998; pointer-events: none;
+    animation: scan 8s linear infinite;
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="scanline"></div>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const NAV_ITEMS = ['início','sobre','projetos','contato'];
+
+const TECHS = [
+  { name: 'Node.js', icon: '⬡', color: '#68a063' },
+  { name: 'JavaScript', icon: '◈', color: '#f7df1e' },
+  { name: 'MySQL', icon: '◉', color: '#00758f' },
+  { name: 'HTML5', icon: '◆', color: '#e34f26' },
+  { name: 'CSS3', icon: '◇', color: '#264de4' },
+  { name: 'React', icon: '◎', color: '#61dafb' },
+];
+
+const PROJECTS = [
+  {
+    name: 'To-Do List',
+    subtitle: 'Gerenciador de Tarefas',
+    desc: 'Gerenciador de tarefas desenvolvido com JavaScript puro, com foco em lógica, manipulação do DOM e persistência de dados no navegador.',
+    tags: ['JavaScript', 'DOM', 'LocalStorage'],
+    color: '#7fff6e',
+    num: '01',
+  },
+  {
+    name: 'Conversor de Moedas',
+    subtitle: 'Dev Currency',
+    desc: 'Conversor de moedas moderno com design responsivo, efeitos visuais animados e formatação monetária precisa usando HTML, CSS e JS puro.',
+    tags: ['HTML', 'CSS', 'JavaScript'],
+    color: '#6ec8ff',
+    num: '02',
+  },
+  {
+    name: 'SOVA Padaria',
+    subtitle: 'Site Responsivo',
+    desc: 'Site responsivo para uma padaria artesanal real, desenvolvido no curso de Front-End com foco em organização visual e UX para pequenos negócios.',
+    tags: ['HTML', 'CSS', 'Responsivo'],
+    color: '#ffb86e',
+    num: '03',
+  },
+];
+
+function useInView(threshold = 0.15) {
+  const ref = useRef(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) setInView(true); }, { threshold });
+    if (ref.current) obs.observe(ref.current);
+    return () => obs.disconnect();
+  }, []);
+  return [ref, inView];
+}
+
+function Cursor() {
+  const [pos, setPos] = useState({ x: -100, y: -100 });
+  const [hov, setHov] = useState(false);
+  useEffect(() => {
+    const move = e => setPos({ x: e.clientX, y: e.clientY });
+    const over = e => setHov(e.target.closest('a,button,[data-hover]') !== null);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseover', over);
+    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseover', over); };
+  }, []);
+  return (
+    <div style={{
+      position: 'fixed', left: pos.x, top: pos.y, zIndex: 9999, pointerEvents: 'none',
+      transform: 'translate(-50%,-50%)',
+      width: hov ? 40 : 10, height: hov ? 40 : 10,
+      borderRadius: '50%',
+      background: hov ? 'transparent' : 'var(--accent)',
+      border: hov ? '1.5px solid var(--accent)' : 'none',
+      transition: 'width .2s, height .2s, background .2s',
+      mixBlendMode: 'difference',
+    }} />
+  );
+}
+
+function Nav({ active, setActive }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const fn = () => setScrolled(window.scrollY > 40);
+    window.addEventListener('scroll', fn);
+    return () => window.removeEventListener('scroll', fn);
+  }, []);
+  return (
+    <nav style={{
+      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
+      padding: '1.2rem 2.5rem',
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      background: scrolled ? 'rgba(10,10,15,0.92)' : 'transparent',
+      backdropFilter: scrolled ? 'blur(12px)' : 'none',
+      borderBottom: scrolled ? '1px solid var(--border)' : 'none',
+      transition: 'all .4s',
+    }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.85rem', color: 'var(--accent)', letterSpacing: '.1em' }}>
+        DS<span style={{ color: 'var(--muted)' }}>.dev</span>
+      </div>
+      <div style={{ display: 'flex', gap: '2rem' }}>
+        {NAV_ITEMS.map(item => (
+          <a key={item} href={`#${item === 'início' ? 'hero' : item}`}
+            onClick={() => setActive(item)}
+            style={{
+              fontFamily: 'var(--font-mono)', fontSize: '.8rem', textDecoration: 'none',
+              color: active === item ? 'var(--accent)' : 'var(--muted)',
+              letterSpacing: '.08em', textTransform: 'uppercase',
+              transition: 'color .2s',
+            }}
+            data-hover
+          >{item}</a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function Hero() {
+  const [typed, setTyped] = useState('');
+  const full = 'Backend & Full Stack';
+  useEffect(() => {
+    let i = 0;
+    const t = setInterval(() => { if (i < full.length) { setTyped(full.slice(0, ++i)); } else clearInterval(t); }, 80);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <section id="hero" style={{
+      minHeight: '100vh', display: 'flex', flexDirection: 'column',
+      justifyContent: 'center', padding: '0 2.5rem',
+      position: 'relative', overflow: 'hidden',
+    }}>
+      {/* Grid bg */}
+      <div style={{
+        position: 'absolute', inset: 0, zIndex: 0,
+        backgroundImage: 'linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)',
+        backgroundSize: '60px 60px',
+        maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%)',
+      }} />
+      {/* Glow */}
+      <div style={{
+        position: 'absolute', top: '30%', left: '10%', width: 400, height: 400,
+        borderRadius: '50%', background: 'radial-gradient(circle, rgba(127,255,110,0.07) 0%, transparent 70%)',
+        zIndex: 0, animation: 'float 6s ease-in-out infinite',
+      }} />
+      <div style={{
+        position: 'absolute', top: '20%', right: '5%', width: 300, height: 300,
+        borderRadius: '50%', background: 'radial-gradient(circle, rgba(110,200,255,0.06) 0%, transparent 70%)',
+        zIndex: 0, animation: 'float 8s ease-in-out infinite 2s',
+      }} />
+
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: 900 }}>
+        <div style={{
+          fontFamily: 'var(--font-mono)', fontSize: '.8rem', color: 'var(--accent)',
+          letterSpacing: '.2em', marginBottom: '1.5rem',
+          animation: 'fadeUp .6s ease both',
+        }}>
+          &lt; olá, mundo /&gt;
+        </div>
+        <h1 style={{
+          fontFamily: 'var(--font-display)', fontWeight: 800,
+          fontSize: 'clamp(3rem, 9vw, 8rem)', lineHeight: 1,
+          letterSpacing: '-0.03em', marginBottom: '1.2rem',
+          animation: 'fadeUp .6s ease .15s both',
+        }}>
+          David<br/>
+          <span style={{ color: 'var(--accent)', WebkitTextStroke: '0px' }}>Soares</span>
+        </h1>
+        <div style={{
+          fontFamily: 'var(--font-mono)', fontSize: 'clamp(1rem, 2.5vw, 1.5rem)',
+          color: 'var(--muted)', marginBottom: '2.5rem',
+          animation: 'fadeUp .6s ease .3s both',
+        }}>
+          <span style={{ color: 'var(--accent2)' }}>{typed}</span>
+          <span style={{ animation: 'blink 1s infinite' }}>_</span>
+          {' '}Developer
+        </div>
+        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', animation: 'fadeUp .6s ease .45s both' }}>
+          <a href="#projetos" data-hover style={{
+            padding: '.85rem 2rem', background: 'var(--accent)', color: '#000',
+            fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '.9rem',
+            borderRadius: 2, textDecoration: 'none', letterSpacing: '.05em',
+            transition: 'transform .2s, box-shadow .2s',
+            boxShadow: '0 0 0 0 rgba(127,255,110,0.4)',
+          }}
+          onMouseEnter={e => { e.target.style.transform='translateY(-2px)'; e.target.style.boxShadow='0 8px 30px rgba(127,255,110,0.3)'; }}
+          onMouseLeave={e => { e.target.style.transform=''; e.target.style.boxShadow='0 0 0 0 rgba(127,255,110,0.4)'; }}
+          >Ver Projetos</a>
+          <a href="mailto:daivinsoares11@gmail.com" data-hover style={{
+            padding: '.85rem 2rem', background: 'transparent',
+            border: '1px solid var(--border)', color: 'var(--text)',
+            fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '.9rem',
+            borderRadius: 2, textDecoration: 'none',
+            transition: 'border-color .2s, color .2s',
+          }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor='var(--accent)'; e.currentTarget.style.color='var(--accent)'; }}
+          onMouseLeave={e => { e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.color='var(--text)'; }}
+          >Entrar em Contato</a>
+        </div>
+      </div>
+
+      {/* scroll hint */}
+      <div style={{
+        position: 'absolute', bottom: '2.5rem', left: '50%', transform: 'translateX(-50%)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '.4rem',
+        fontFamily: 'var(--font-mono)', fontSize: '.7rem', color: 'var(--muted)',
+        animation: 'fadeUp .6s ease 1.2s both',
+      }}>
+        <span>scroll</span>
+        <div style={{ width: 1, height: 40, background: 'linear-gradient(var(--accent), transparent)', animation: 'float 2s ease-in-out infinite' }} />
+      </div>
+    </section>
+  );
+}
+
+function About() {
+  const [ref, inView] = useInView();
+  return (
+    <section id="sobre" ref={ref} style={{ padding: '8rem 2.5rem', maxWidth: 1100, margin: '0 auto' }}>
+      <div style={{
+        opacity: inView ? 1 : 0, transform: inView ? 'translateY(0)' : 'translateY(40px)',
+        transition: 'all .8s ease',
+        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5rem', alignItems: 'center',
+      }}>
+        <div>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.75rem', color: 'var(--accent)', letterSpacing: '.2em', marginBottom: '1rem' }}>// sobre mim</div>
+          <h2 style={{ fontWeight: 800, fontSize: 'clamp(2rem, 5vw, 3.5rem)', lineHeight: 1.1, marginBottom: '1.5rem', letterSpacing: '-0.02em' }}>
+            Construindo soluções<br/><span style={{ color: 'var(--accent2)' }}>do back ao front.</span>
+          </h2>
+          <p style={{ color: 'var(--muted)', lineHeight: 1.8, fontSize: '1rem', marginBottom: '1.2rem' }}>
+            Desenvolvedor Full Stack com foco em Back-End, apaixonado por criar aplicações eficientes e bem estruturadas. Trabalho com Node.js, MySQL e JavaScript para construir soluções robustas.
+          </p>
+          <p style={{ color: 'var(--muted)', lineHeight: 1.8, fontSize: '1rem' }}>
+            Nível intermediário em constante evolução — cada projeto é uma oportunidade de aprender algo novo e escrever código cada vez mais limpo.
+          </p>
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem', flexWrap: 'wrap' }}>
+            {[
+              { label: 'GitHub', href: 'https://github.com/daivin11', icon: '⌥' },
+              { label: 'LinkedIn', href: 'https://www.linkedin.com/in/davidsoares11', icon: '◈' },
+            ].map(s => (
+              <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" data-hover style={{
+                display: 'flex', alignItems: 'center', gap: '.5rem',
+                padding: '.6rem 1.2rem', border: '1px solid var(--border)',
+                color: 'var(--muted)', fontFamily: 'var(--font-mono)', fontSize: '.8rem',
+                borderRadius: 2, textDecoration: 'none', transition: 'all .2s',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor='var(--accent)'; e.currentTarget.style.color='var(--accent)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.color='var(--muted)'; }}
+              ><span>{s.icon}</span>{s.label}</a>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.75rem', color: 'var(--muted)', letterSpacing: '.15em', marginBottom: '.5rem' }}>STACK TECNOLÓGICA</div>
+          {TECHS.map((t, i) => (
+            <div key={t.name} style={{
+              display: 'flex', alignItems: 'center', gap: '1rem',
+              opacity: inView ? 1 : 0, transform: inView ? 'translateX(0)' : 'translateX(30px)',
+              transition: `all .6s ease ${.1 + i * .08}s`,
+            }}>
+              <span style={{ color: t.color, fontSize: '1.1rem', minWidth: 20 }}>{t.icon}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '.35rem' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '.8rem', color: 'var(--text)' }}>{t.name}</span>
+                </div>
+                <div style={{ height: 3, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
+                  <div style={{
+                    height: '100%', borderRadius: 2, background: t.color,
+                    width: inView ? '75%' : '0%',
+                    transition: `width 1s ease ${.3 + i * .1}s`,
+                    boxShadow: `0 0 8px ${t.color}55`,
+                  }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Projects() {
+  const [ref, inView] = useInView();
+  const [hovered, setHovered] = useState(null);
+  return (
+    <section id="projetos" ref={ref} style={{ padding: '8rem 2.5rem', background: 'linear-gradient(180deg, var(--bg) 0%, var(--surface) 50%, var(--bg) 100%)' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+        <div style={{ marginBottom: '4rem', opacity: inView ? 1 : 0, transform: inView ? 'translateY(0)' : 'translateY(30px)', transition: 'all .7s ease' }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.75rem', color: 'var(--accent)', letterSpacing: '.2em', marginBottom: '1rem' }}>// projetos</div>
+          <h2 style={{ fontWeight: 800, fontSize: 'clamp(2rem, 5vw, 3.5rem)', lineHeight: 1.1, letterSpacing: '-0.02em' }}>
+            O que eu<br/><span style={{ color: 'var(--accent)' }}>construí.</span>
+          </h2>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
+          {PROJECTS.map((p, i) => (
+            <div key={p.num}
+              onMouseEnter={() => setHovered(i)}
+              onMouseLeave={() => setHovered(null)}
+              data-hover
+              style={{
+                padding: '2.5rem', border: '1px solid',
+                borderColor: hovered === i ? p.color + '66' : 'var(--border)',
+                borderRadius: 4, position: 'relative', overflow: 'hidden',
+                background: hovered === i ? `${p.color}08` : 'var(--surface)',
+                transition: 'all .3s ease',
+                opacity: inView ? 1 : 0,
+                transform: inView ? 'translateY(0)' : 'translateY(40px)',
+                transitionDelay: `${.1 + i * .12}s`,
+                cursor: 'default',
+              }}>
+              {/* Number */}
+              <div style={{
+                position: 'absolute', top: '1.5rem', right: '1.5rem',
+                fontFamily: 'var(--font-mono)', fontSize: '4rem', fontWeight: 700,
+                color: 'var(--border)', lineHeight: 1,
+                transition: 'color .3s',
+                ...(hovered === i ? { color: p.color + '22' } : {}),
+              }}>{p.num}</div>
+
+              <div style={{
+                width: 36, height: 36, borderRadius: '50%',
+                background: p.color + '18', border: `1px solid ${p.color}44`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                marginBottom: '1.5rem',
+              }}>
+                <div style={{ width: 10, height: 10, borderRadius: '50%', background: p.color }} />
+              </div>
+
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.7rem', color: 'var(--muted)', letterSpacing: '.12em', marginBottom: '.5rem' }}>{p.subtitle}</div>
+              <h3 style={{ fontWeight: 700, fontSize: '1.4rem', marginBottom: '1rem', letterSpacing: '-0.01em' }}>{p.name}</h3>
+              <p style={{ color: 'var(--muted)', lineHeight: 1.7, fontSize: '.9rem', marginBottom: '1.5rem' }}>{p.desc}</p>
+
+              <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+                {p.tags.map(tag => (
+                  <span key={tag} style={{
+                    padding: '.3rem .7rem', borderRadius: 2,
+                    border: `1px solid ${p.color}33`,
+                    color: p.color, fontFamily: 'var(--font-mono)', fontSize: '.7rem',
+                    letterSpacing: '.05em',
+                  }}>{tag}</span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Contact() {
+  const [ref, inView] = useInView();
+  return (
+    <section id="contato" ref={ref} style={{ padding: '8rem 2.5rem' }}>
+      <div style={{ maxWidth: 700, margin: '0 auto', textAlign: 'center' }}>
+        <div style={{
+          opacity: inView ? 1 : 0, transform: inView ? 'translateY(0)' : 'translateY(40px)',
+          transition: 'all .8s ease',
+        }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '.75rem', color: 'var(--accent)', letterSpacing: '.2em', marginBottom: '1rem' }}>// contato</div>
+          <h2 style={{ fontWeight: 800, fontSize: 'clamp(2.5rem, 7vw, 5rem)', lineHeight: 1.05, letterSpacing: '-0.03em', marginBottom: '1.5rem' }}>
+            Vamos<br/><span style={{ color: 'var(--accent)' }}>trabalhar juntos?</span>
+          </h2>
+          <p style={{ color: 'var(--muted)', lineHeight: 1.8, marginBottom: '3rem', fontSize: '1rem' }}>
+            Estou aberto a novas oportunidades, freelances ou apenas uma boa conversa sobre tecnologia.
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+            <a href="mailto:daivinsoares11@gmail.com" data-hover style={{
+              display: 'inline-flex', alignItems: 'center', gap: '.7rem',
+              padding: '1rem 2.5rem', background: 'var(--accent)', color: '#000',
+              fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1rem',
+              borderRadius: 2, textDecoration: 'none',
+              transition: 'transform .2s, box-shadow .2s',
+            }}
+            onMouseEnter={e => { e.currentTarget.style.transform='translateY(-3px)'; e.currentTarget.style.boxShadow='0 12px 40px rgba(127,255,110,0.3)'; }}
+            onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow=''; }}
+            >
+              ✉ daivinsoares11@gmail.com
+            </a>
+
+            <div style={{ display: 'flex', gap: '1.5rem', marginTop: '1rem' }}>
+              {[
+                { label: 'github.com/daivin11', href: 'https://github.com/daivin11' },
+                { label: 'linkedin.com/in/davidsoares11', href: 'https://www.linkedin.com/in/davidsoares11' },
+              ].map(l => (
+                <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" data-hover style={{
+                  fontFamily: 'var(--font-mono)', fontSize: '.78rem', color: 'var(--muted)',
+                  textDecoration: 'none', transition: 'color .2s',
+                }}
+                onMouseEnter={e => e.target.style.color='var(--accent2)'}
+                onMouseLeave={e => e.target.style.color='var(--muted)'}
+                >{l.label}</a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer style={{
+      borderTop: '1px solid var(--border)', padding: '2rem 2.5rem',
+      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      fontFamily: 'var(--font-mono)', fontSize: '.72rem', color: 'var(--muted)',
+    }}>
+      <span>© 2025 David Soares</span>
+      <span>Feito com <span style={{ color: 'var(--accent)' }}>♥</span> e muito café</span>
+    </footer>
+  );
+}
+
+function App() {
+  const [active, setActive] = useState('início');
+  useEffect(() => {
+    const sections = ['hero','sobre','projetos','contato'];
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          const id = e.target.id;
+          setActive(id === 'hero' ? 'início' : id);
+        }
+      });
+    }, { threshold: 0.4 });
+    sections.forEach(id => { const el = document.getElementById(id); if (el) obs.observe(el); });
+    return () => obs.disconnect();
+  }, []);
+
+  return (
+    <>
+      <Cursor />
+      <Nav active={active} setActive={setActive} />
+      <Hero />
+      <About />
+      <Projects />
+      <Contact />
+      <Footer />
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
